@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Warung Daeng 24 Jam Simulator 3D</title>
+<style>
+:root{--ink:#f7f2e8;--panel:rgba(17,27,24,.9);--gold:#f4c66a;--green:#8fc69a}
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#91b9c0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
+canvas{display:block}#hud{position:fixed;inset:12px 12px auto;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none;z-index:3}
+.pill{background:var(--panel);border:1px solid #ffffff24;border-radius:12px;padding:8px 12px;font-weight:700;font-size:13px;box-shadow:0 5px 20px #0002}
+#hint{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--panel);padding:10px 16px;border-radius:12px;font-size:13px;text-align:center;max-width:90vw;z-index:3}
+#panel{display:none;position:fixed;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,430px);max-height:80vh;overflow:auto;background:#17251f;border:1px solid #ffffff30;border-radius:18px;padding:18px;box-shadow:0 20px 80px #0008}
+#panel h2{margin:0 0 6px;color:var(--gold)}#panel p{color:#d3ddd4;font-size:13px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #ffffff1c}
+button{border:0;border-radius:10px;padding:10px 13px;background:var(--gold);color:#263027;font-weight:800;font-size:13px}
+button.secondary{background:#40594b;color:white}button:disabled{opacity:.4}
+#close{float:right;background:#40594b;color:white}
+#mobile{position:fixed;bottom:72px;left:14px;z-index:4;display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,44px);gap:5px;opacity:.8}
+#mobile button{padding:0;background:#14251dcc;color:white;font-size:19px;touch-action:none}
+#actions{position:fixed;right:14px;bottom:78px;z-index:4;display:flex;flex-direction:column;gap:8px}
+#actions button{min-width:76px;min-height:48px;background:#f4c66aee}
+#toast{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:6;background:#17251f;color:white;padding:10px 16px;border-radius:10px;display:none}
+@media(min-width:800px){#mobile,#actions{opacity:.55}#hint{bottom:16px}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div class="pill">💵 Uang: <span id="money">Rp100.000</span></div>
+ <div class="pill">📦 Stok: <span id="stock">12</span></div>
+ <div class="pill">🛒 Terjual: <span id="sold">0</span></div>
+ <div class="pill">⭐ Reputasi: <span id="rep">50</span></div>
+</div>
+<div id="toast"></div>
+<div id="panel"><button id="close">Tutup ✕</button><h2 id="ptitle">Warung</h2><p id="pdesc"></p><div id="content"></div></div>
+<div id="mobile">
+ <span></span><button data-move="forward">▲</button><span></span>
+ <button data-move="left">◀</button><button data-move="back">▼</button><button data-move="right">▶</button>
+</div>
+<div id="actions"><button id="interact">INTERAKSI</button><button id="look">LIHAT</button></div>
+<div id="hint">WASD / tombol arah untuk bergerak • Dekati kasir atau rak, lalu tekan INTERAKSI</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x101b32);scene.fog=new THREE.Fog(0x101b32,22,55);
+const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,100);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x9bb8e8,0x26352d,0.85));
+const sun=new THREE.DirectionalLight(0x9bb8ff,0.65);sun.position.set(-8,15,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const mat=(c,rough=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:rough});
+const ground= new THREE.Mesh(new THREE.PlaneGeometry(100,100),mat(0x26352c));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+function cube(x,y,z,w,h,d,color, parent=scene){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+function cylinder(x,y,z,r1,r2,h,color,parent=scene){const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,12),mat(color));m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m}
+// Jalan dan marka
+cube(0,.015,8,50,.03,9,0x454b4c);for(let x=-22;x<23;x+=5)cube(x,.04,8,2.4,.025,.12,0xf0d88a);
+// Warung: lantai, dinding belakang, tiang dan atap seng
+cube(0,.12,-2,10,.24,7,0x55504a);cube(0,2.1,-5.25,10,4.2,.22,0x303b3b);
+for(const x of [-4.8,4.8])cube(x,2,-2,.22,4,.22,0x71452f);
+cube(0,4.1,-2,10,.18,7,0x263c42);for(let x=-4.5;x<=4.5;x+=1.5)cube(x,4.22,-2,.05,.08,7,0xd1b77c);
+// Sign
+cube(0,3.45,-5.39,6.4,.95,.14,0x123c3c);
+function textSprite(txt){const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d');ctx.fillStyle='#fff2c9';ctx.font='bold 56px sans-serif';ctx.textAlign='center';ctx.fillText(txt,256,82);const t=new THREE.CanvasTexture(c);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true}));s.scale.set(4.8,1.2,1);s.position.set(0,3.45,-5.29);scene.add(s)}
+textSprite('WARUNG DAENG 24 JAM');
+// Lampu putih terang khas warung 24 jam dan lampu hangat di area depan.
+for (const [x,z,power] of [[-3.5,-2,2.5],[0,-2,3.2],[3.5,-2,2.5]]) {
+  const lamp = new THREE.PointLight(0xffe6ad,power,11,2);
+  lamp.position.set(x,3.75,z); scene.add(lamp);
+}
+const frontLamp = new THREE.PointLight(0xffd58a,2.2,9,2);
+frontLamp.position.set(0,3.2,1.3); scene.add(frontLamp);
+// Papan kecil "BUKA 24 JAM" di sisi depan warung.
+cube(4.15,2.85,-5.36,1.1,.48,.12,0xf0c45e);
+
+// Counter and racks
+const counter=cube(0,.8,-.2,5,.9,.85,0x80502f);cube(0,1.28,-.2,5.1,.12,.95,0xd5ad72);
+for(const x of [-3.8,3.8]){cube(x,1.5,-3.2,1.2,2.7,.55,0x80502f);for(let y=.65;y<2.7;y+=.65)cube(x,y,-2.88,1.25,.09,.7,0xd5ad72)}
+// Products on shelves
+const colors=[0xd84b3e,0xe6b83f,0x4e8acb,0x62a66a,0xd86aa1];
+for(let side of [-3.8,3.8])for(let level=0;level<3;level++)for(let i=0;i<4;i++){let p=cube(side-.42+i*.28, .9+level*.65,-3.12,.2,.35,.25,colors[(i+level)%colors.length]);}
+const fridge=cube(2.3,1.2,-4.25,1.25,2.3,.8,0x7fb9c3);cube(2.3,1.2,-3.82,1.05,2.05,.04,0xbce7e9);for(let y=.5;y<2;y+=.5)cube(2.3,y,-3.78,1,.035,.05,0x4b8790);
+// Kanopi depan dan area duduk nongkrong khas warung malam.
+cube(0,3.05,1.35,9,.14,2.2,0x1d6260);
+for (const x of [-4,0,4]) cube(x,2.96,1.35,.08,.08,2.2,0xf2c66d);
+// Tables, stool, plants, street lamps
+for(let x of [-6,6]){cylinder(x,.55,1,.55,.55,.12,0x9a633b);cylinder(x,.25,1,.08,.1,.5,0x63432e)}
+for(let x of [-6.5,6.5]){cylinder(x,.5,-4,.25,.25,1,0x9b673e);cylinder(x,1.25,-4,.65,.65,.2,0x4e8a4f)}
+// Customer figures
+function person(x,z,shirt){const g=new THREE.Group();cylinder(0,.65,0,.23,.25,.9,shirt,g);const head=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),mat(0xb87950));head.position.y=1.28;g.add(head);cylinder(0,1.47,0,.25,.25,.12,0x28251e,g);for(let dx of [-.12,.12])cube(dx,.12,0,.12,.25,.12,0x303d48,g);g.position.set(x,0,z);scene.add(g);return g}
+const customers=[person(-1.5,2.5,0x4779a6),person(2.8,2.8,0xa64e43)];
+// Player
+const player={x:0,z:3.8,yaw:0};camera.position.set(0,1.7,3.8);camera.rotation.order='YXZ';
+let money=100000,stock=12,sold=0,rep=50,open=false;
+const fmt=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
+function hud(){document.querySelector('#money').textContent=fmt(money);document.querySelector('#stock').textContent=stock;document.querySelector('#sold').textContent=sold;document.querySelector('#rep').textContent=rep}
+function toast(s){const t=document.querySelector('#toast');t.textContent=s;t.style.display='block';setTimeout(()=>t.style.display='none',1900)}
+function panel(title,desc,items){open=true;document.querySelector('#ptitle').textContent=title;document.querySelector('#pdesc').textContent=desc;const c=document.querySelector('#content');c.innerHTML='';items.forEach(it=>{const d=document.createElement('div');d.className='item';const a=document.createElement('div');a.innerHTML='<b>'+it.name+'</b><div style="font-size:12px;color:#b9c9bc">'+it.info+'</div>';const b=document.createElement('button');b.textContent=it.action;b.disabled=!!it.disabled;b.onclick=()=>it.run();d.append(a,b);c.append(d)});document.querySelector('#panel').style.display='block'}
+function close(){open=false;document.querySelector('#panel').style.display='none'}document.querySelector('#close').onclick=close;
+function interact(){if(open)return;let dCounter=Math.hypot(player.x,player.z-(-.2));let dRack=Math.hypot(player.x-3.8,player.z+3.2);let dFridge=Math.hypot(player.x-2.3,player.z+4.25);
+ if(dCounter<3){panel('Kasir Warung Daeng','Layani pelanggan yang mampir kapan saja, siang maupun malam.',[
+ {name:'Jual paket sembako',info:'1 paket berisi kebutuhan harian • Harga Rp15.000',action:'JUAL',disabled:stock<1,run:()=>{stock--;sold++;money+=15000;rep=Math.min(100,rep+1);hud();toast('Transaksi berhasil! +Rp15.000');close()}},
+ {name:'Jual minuman dingin',info:'Harga Rp8.000 • butuh 1 stok',action:'JUAL',disabled:stock<1,run:()=>{stock--;sold++;money+=8000;hud();toast('Minuman terjual! +Rp8.000');close()}}
+ ]);return}
+ if(dRack<3||dFridge<3){panel('Belanja Kulakan','Isi kembali persediaan warung.',[
+ {name:'Kulakan 10 barang',info:'Modal Rp50.000',action:'BELI',disabled:money<50000,run:()=>{money-=50000;stock+=10;hud();toast('Stok bertambah 10');close()}},
+ {name:'Kulakan 25 barang',info:'Modal Rp110.000 • lebih hemat',action:'BELI',disabled:money<110000,run:()=>{money-=110000;stock+=25;hud();toast('Stok bertambah 25');close()}}
+ ]);return}
+ panel('Warung Daeng 24 Jam','Warung pinggir jalan yang selalu ramai. Dekati kasir untuk berjualan atau rak untuk kulakan.',[{name:'Tips bermain',info:'Jelajahi warung, layani pelanggan, lalu kulakan saat stok menipis.',action:'MENGERTI',run:close}]);
+}
+document.querySelector('#interact').onclick=interact;document.querySelector('#look').onclick=()=>toast('Cari meja kasir atau rak barang untuk berinteraksi.');
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='e'||e.key==='Enter')interact();if(e.key==='Escape')close()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let touch={};document.querySelectorAll('[data-move]').forEach(b=>{const k=b.dataset.move;b.addEventListener('pointerdown',e=>{e.preventDefault();touch[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>touch[k]=false))});
+let dragging=false,lastX=0;renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX});addEventListener('pointerup',()=>dragging=false);addEventListener('pointermove',e=>{if(dragging&&!open){player.yaw-=(e.clientX-lastX)*.004;lastX=e.clientX}});
+function update(){if(open)return;let f=(keys.w||keys.arrowup||touch.forward?1:0)-(keys.s||keys.arrowdown||touch.back?1:0);let side=(keys.d||keys.arrowright||touch.right?1:0)-(keys.a||keys.arrowleft||touch.left?1:0);const speed=.085;player.x+= (Math.sin(player.yaw)*f+Math.cos(player.yaw)*side)*speed;player.z+=(-Math.cos(player.yaw)*f+Math.sin(player.yaw)*side)*speed;player.x=THREE.MathUtils.clamp(player.x,-8,8);player.z=THREE.MathUtils.clamp(player.z,-8,9);camera.position.set(player.x,1.7,player.z);camera.rotation.y=player.yaw;
+ customers.forEach((c,i)=>{c.position.x=Math.sin(Date.now()*.0005+i*3)*.6+(i?2.5:-1.5)});}
+function loop(){requestAnimationFrame(loop);update();renderer.render(scene,camera)}loop();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+hud();
+</script></body></html>
